@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Turn your live webcam feed into real-time retro ASCII art. Capture snapshots, record videos, and customize your matrix, CRT terminal, or neon phosphor effects.">
+  <title>ASCII-Vision // Live Webcam ASCII Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Main Grid Layout -->
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="logo-area">
+        <span class="status-indicator online"></span>
+        <h1>ASCII-VISION</h1>
+      </div>
+      <div class="system-time" id="systemTime">SYS_TIME: --:--:--</div>
+    </header>
+
+    <!-- Content Workspace -->
+    <main class="workspace">
+      <!-- Left Panel: Viewport / ASCII Screen -->
+      <section class="viewport-panel">
+        <div class="panel-header">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span class="panel-title">Stream Preview</span>
+            <div class="recording-badge" id="recordingBadge" style="display: none;">
+              <span class="red-dot"></span> REC <span id="recordingTimer">00:00</span>
+            </div>
+          </div>
+          <button class="btn-icon-only" id="btnToggleMaximize" title="Toggle Fullscreen">
+            <svg class="icon-maximize" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+            <svg class="icon-minimize" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="display: none;"><path d="M4 14h6v6m10-6h-6v6M4 10h6V4m10 6h-6V4"></path></svg>
+          </button>
+        </div>
+
+        <div class="screen-wrapper">
+          <!-- Offscreen Video Element (hidden but layout-active to force decoding) -->
+          <video id="webcamVideo" autoplay playsinline muted style="position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; z-index: -100;"></video>
+          
+          <!-- Screen state containers -->
+          <div class="screen-state-overlay" id="cameraPrompt">
+            <div class="state-icon">📹</div>
+            <h3>Camera Access Required</h3>
+            <p>Please authorize webcam access to initialize the real-time ASCII stream.</p>
+            <button class="btn" id="btnRequestCamera">Enable Webcam</button>
+          </div>
+
+          <div class="screen-state-overlay" id="cameraError" style="display: none;">
+            <div class="state-icon error">⚠️</div>
+            <h3>Camera Error</h3>
+            <p id="cameraErrorMessage">Failed to access video capture devices.</p>
+            <button class="btn btn-secondary" id="btnRetryCamera">Retry Connection</button>
+          </div>
+
+          <div class="screen-state-overlay" id="loadingState" style="display: none;">
+            <div class="spinner"></div>
+            <h3>Analyzing Stream...</h3>
+            <p>Calibrating grid alignment and luminance mapping...</p>
+          </div>
+
+          <!-- Main ASCII Display Canvas -->
+          <canvas id="asciiCanvas"></canvas>
+        </div>
+
+        <!-- Snapshot & Record Bar -->
+        <div class="action-bar">
+          <button class="btn btn-action" id="btnSnapPng" disabled>
+            📸 Snapshot (PNG)
+          </button>
+          <button class="btn btn-action" id="btnSnapTxt" disabled>
+            📄 Export Text
+          </button>
+          <button class="btn btn-action record" id="btnRecord" disabled>
+            🔴 Start Recording
+          </button>
+        </div>
+      </section>
+
+      <!-- Right Panel: Control Deck -->
+      <aside class="control-panel">
+        <div class="panel-header" style="padding: 0 0 12px 0; border: none; background: transparent;">
+          <span class="panel-title" style="font-size: 0.75rem;">Configuration</span>
+        </div>
+
+        <div class="control-group">
+          <label for="cameraSelect" class="control-label">Video Source</label>
+          <select id="cameraSelect" class="form-control" disabled>
+            <option value="">Detecting devices...</option>
+          </select>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- ASCII Generation Tuning -->
+        <div class="control-group">
+          <div class="slider-label-row">
+            <label for="resolutionInput" class="control-label">Resolution (Columns)</label>
+            <span class="slider-val" id="resolutionVal">120</span>
+          </div>
+          <input type="range" id="resolutionInput" class="slider" min="60" max="200" step="5" value="120">
+        </div>
+
+        <div class="control-group">
+          <div class="slider-label-row">
+            <label for="brightnessInput" class="control-label">Brightness</label>
+            <span class="slider-val" id="brightnessVal">0%</span>
+          </div>
+          <input type="range" id="brightnessInput" class="slider" min="-100" max="100" step="5" value="0">
+        </div>
+
+        <div class="control-group">
+          <div class="slider-label-row">
+            <label for="contrastInput" class="control-label">Contrast</label>
+            <span class="slider-val" id="contrastVal">0%</span>
+          </div>
+          <input type="range" id="contrastInput" class="slider" min="-100" max="100" step="5" value="0">
+        </div>
+
+        <div class="control-group-row">
+          <label class="checkbox-container">
+            <input type="checkbox" id="invertInput">
+            <span class="checkbox-checkmark"></span>
+            Invert Luminance
+          </label>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Typography & Character Mapping -->
+        <div class="control-group">
+          <label for="charSetSelect" class="control-label">Character Ramp</label>
+          <select id="charSetSelect" class="form-control">
+            <option value="standard">Standard:  .:-=+*#%@</option>
+            <option value="blocky">Blocks:   ░▒▓█</option>
+            <option value="binary">Binary: 01</option>
+            <option value="matrix">Matrix: Katakana</option>
+            <option value="detailed">Detailed Ramp</option>
+            <option value="custom">Custom Character Ramp</option>
+          </select>
+        </div>
+
+        <div class="control-group" id="customRampGroup" style="display: none;">
+          <label for="customRampInput" class="control-label">Custom Ramp (Dark to Light)</label>
+          <input type="text" id="customRampInput" class="form-control" value=" .:-=+*#%@">
+        </div>
+
+        <div class="control-divider"></div>
+
+        <!-- Visual Effects & Palette -->
+        <div class="control-group">
+          <label for="colorPaletteSelect" class="control-label">Color Palette</label>
+          <select id="colorPaletteSelect" class="form-control">
+            <option value="green">Phosphor Green</option>
+            <option value="amber">Amber Terminal</option>
+            <option value="cyberpunk">Cyberpunk Neon</option>
+            <option value="matrixRain">Matrix Cascade</option>
+            <option value="rgb">Full RGB Color</option>
+            <option value="grayscale">Grayscale / Mono</option>
+          </select>
+        </div>
+
+        <!-- Hidden but preserved options in JS (can be clean toggles if needed) -->
+        <div class="control-group-row" style="display: none;">
+          <label class="checkbox-container">
+            <input type="checkbox" id="scanlinesInput">
+            <span class="checkbox-checkmark"></span>
+            CRT SCANLINES
+          </label>
+          <label class="checkbox-container" style="margin-left: 15px;">
+            <input type="checkbox" id="flickerInput">
+            <span class="checkbox-checkmark"></span>
+            CRT FLICKER
+          </label>
+        </div>
+
+        <div class="control-divider"></div>
+
+        <div class="system-stats">
+          <div>FPS: <span id="fpsVal">--</span></div>
+          <div>GRID: <span id="gridDimensions">-- x --</span></div>
+        </div>
+
+        <div class="debug-console" id="debugConsole" style="margin-top: 10px; border: 1px solid rgba(239, 68, 68, 0.4); background: rgba(15, 5, 5, 0.8); padding: 8px; font-size: 0.75rem; color: #ff3333; font-family: monospace; max-height: 120px; overflow-y: auto; display: none;">
+          <strong>[SYSTEM_ERROR_LOG]</strong>
+          <div id="debugLog" style="margin-top: 4px; white-space: pre-wrap; line-height: 1.3;">No logs.</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
